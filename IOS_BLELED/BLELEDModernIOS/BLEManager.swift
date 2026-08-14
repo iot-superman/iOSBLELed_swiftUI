@@ -40,6 +40,7 @@ final class BLEManager: NSObject, ObservableObject {
     private var central: CBCentralManager?
     private var connectedPeripheral: CBPeripheral?
     private var writeCharacteristic: CBCharacteristic?
+    private var stateBeforeScan: State?
 
     override convenience init() {
         self.init(previewState: nil)
@@ -55,15 +56,16 @@ final class BLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// 判斷是否可執行字幕送出：
-    /// 使用「peripheral 連線 + writable characteristic 就緒 + 狀態為 ready 或 sending」三條件，
-    /// 比單純依賴 state 旗標更可靠，可避免 CoreBluetooth callback 與 SwiftUI state
-    /// 偶發不同步導致按鈕誤判 disabled。傳送進行中 (.sending) 仍保持 isReady，
-    /// 因為底層連線與 characteristic 依然有效。
-    var isReady: Bool {
-        connectedPeripheral != nil && writeCharacteristic != nil
-            && (state == .ready || state == .sending)
+    /// 送出字幕按鈕的單一來源：
+    /// 只要目前連線與可寫 characteristic 存在，且不是切換連線中的 connecting／藍牙關閉，
+    /// 即視為可送出。避免掃描/取消流程造成 UI 與連線實際狀態不同步。
+    var isReadyToSend: Bool {
+        connectedPeripheral != nil
+            && writeCharacteristic != nil
+            && state != .connecting
+            && state != .bluetoothOff
     }
+
     var statusText: String {
         switch state {
         case .bluetoothOff: return "請開啟 iPhone 藍牙"
@@ -81,13 +83,21 @@ final class BLEManager: NSObject, ObservableObject {
         guard let central else { return }
         guard central.state == .poweredOn else { state = .bluetoothOff; return }
         devices.removeAll()
+        if state != .scanning { stateBeforeScan = state }
         state = .scanning
         central.scanForPeripherals(withServices: [Self.serviceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
     }
 
     func stopScan() {
         central?.stopScan()
-        if state == .scanning { state = .idle }
+        if state == .scanning {
+            if connectedPeripheral != nil && writeCharacteristic != nil {
+                state = .ready
+            } else {
+                state = stateBeforeScan ?? .idle
+            }
+        }
+        stateBeforeScan = nil
     }
 
     func connect(_ item: DiscoveredDevice) {
@@ -104,7 +114,7 @@ final class BLEManager: NSObject, ObservableObject {
     }
 
     func send(text: String) {
-        guard isReady, let peripheral = connectedPeripheral, let characteristic = writeCharacteristic else {
+        guard isReadyToSend, let peripheral = connectedPeripheral, let characteristic = writeCharacteristic else {
             state = .failed("請先連接字幕機")
             return
         }
@@ -124,7 +134,7 @@ final class BLEManager: NSObject, ObservableObject {
     /// 向左實心箭頭、實心方塊、實心圓、實心三角形、空白、空白。
     /// 圖案可檢查方向、上下位置、模組邊界與清除後是否仍有殘影。
     func sendScreenTest() {
-        guard isReady, let peripheral = connectedPeripheral, let characteristic = writeCharacteristic else {
+        guard isReadyToSend, let peripheral = connectedPeripheral, let characteristic = writeCharacteristic else {
             state = .failed("請先連接字幕機")
             return
         }
