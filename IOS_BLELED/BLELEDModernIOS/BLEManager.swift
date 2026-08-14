@@ -55,7 +55,15 @@ final class BLEManager: NSObject, ObservableObject {
         }
     }
 
-    var isReady: Bool { state == .ready }
+    /// 判斷是否可執行字幕送出：
+    /// 使用「peripheral 連線 + writable characteristic 就緒 + 狀態為 ready 或 sending」三條件，
+    /// 比單純依賴 state 旗標更可靠，可避免 CoreBluetooth callback 與 SwiftUI state
+    /// 偶發不同步導致按鈕誤判 disabled。傳送進行中 (.sending) 仍保持 isReady，
+    /// 因為底層連線與 characteristic 依然有效。
+    var isReady: Bool {
+        connectedPeripheral != nil && writeCharacteristic != nil
+            && (state == .ready || state == .sending)
+    }
     var statusText: String {
         switch state {
         case .bluetoothOff: return "請開啟 iPhone 藍牙"
@@ -102,7 +110,9 @@ final class BLEManager: NSObject, ObservableObject {
         }
 
         do {
-            let glyphs = GlyphRenderer.render(text: text)
+            // 前後各加一個空白，避免 Arduino 吃頭尾字；UI 顯示保持原字串不受影響。
+            let paddedText = " \(text) "
+            let glyphs = GlyphRenderer.render(text: paddedText)
             let packets = try LEDProtocol.packets(for: glyphs)
             transmit(packets: packets, peripheral: peripheral, characteristic: characteristic)
         } catch {
