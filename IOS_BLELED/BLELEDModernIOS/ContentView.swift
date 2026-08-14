@@ -44,9 +44,9 @@ struct ContentView: View {
 
     private var connectionCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: bluetooth.isReady ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
+            Image(systemName: bluetooth.isReadyToSend ? "dot.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
                 .font(.title2)
-                .foregroundStyle(bluetooth.isReady ? .green : .orange)
+                .foregroundStyle(bluetooth.isReadyToSend ? .green : .orange)
             VStack(alignment: .leading, spacing: 3) {
                 Text("HM-10 字幕機").font(.headline)
                 Text(bluetooth.statusText).font(.subheadline).foregroundStyle(.secondary)
@@ -64,10 +64,10 @@ struct ContentView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(!bluetooth.isReady || characters.isEmpty)
+            .disabled(!bluetooth.isReadyToSend || characters.isEmpty)
             .accessibilityLabel(bluetooth.state == .sending ? "字幕傳送中" : "送出字幕")
 
-            if bluetooth.isReady {
+            if bluetooth.isReadyToSend {
                 Button("中斷", role: .destructive) { bluetooth.disconnect() }.buttonStyle(.bordered)
             } else {
                 Button {
@@ -202,7 +202,7 @@ struct ContentView: View {
                 inputFocused = false
                 showingScanner = true
             } label: {
-                Label(bluetooth.isReady ? "更換字幕機" : "選擇字幕機", systemImage: "magnifyingglass")
+                Label(bluetooth.isReadyToSend ? "更換字幕機" : "選擇字幕機", systemImage: "magnifyingglass")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
@@ -216,7 +216,7 @@ struct ContentView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(!bluetooth.isReady || characters.isEmpty)
+            .disabled(!bluetooth.isReadyToSend || characters.isEmpty)
             
             Button {
                 inputFocused = false
@@ -228,7 +228,7 @@ struct ContentView: View {
             .buttonStyle(.bordered)
             .tint(.orange)
             .controlSize(.large)
-            .disabled(!bluetooth.isReady)
+            .disabled(!bluetooth.isReadyToSend)
 
             if bluetooth.state == .sending { ProgressView(value: bluetooth.progress) }
         }
@@ -307,7 +307,7 @@ struct ScannerView: View {
             }
             .onAppear { bluetooth.startScan() }
             .onDisappear { bluetooth.stopScan() }
-            .onChange(of: bluetooth.isReady) { ready in if ready { isPresented = false } }
+            .onChange(of: bluetooth.isReadyToSend) { ready in if ready { isPresented = false } }
         }
         .presentationDetents([.medium, .large])
     }
